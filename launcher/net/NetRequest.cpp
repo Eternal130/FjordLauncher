@@ -82,10 +82,13 @@ void NetRequest::executeTask()
 
 #if defined(LAUNCHER_APPLICATION)
     {
-        const bool mirrorEnabled = APPLICATION->settings()->get("BMCLAPIRedirectEnabled").toBool();
-        const QUrl mirrored = MirrorRedirector::redirect(m_url, mirrorEnabled);
-        if (mirrored != m_url) {
-            m_url = mirrored;
+        // Rewrite to the mirror only once: redirects handled by handleRedirect() must not be
+        // rewritten again, and the fallback retry must keep the original URL.
+        if (!m_mirrorApplied) {
+            m_originalUrl = m_url;
+            const bool mirrorEnabled = APPLICATION->settings()->get("BMCLAPIRedirectEnabled").toBool();
+            m_url = MirrorRedirector::redirect(m_originalUrl, mirrorEnabled);
+            m_mirrorApplied = true;
         }
     }
 #endif
@@ -277,6 +280,23 @@ auto NetRequest::handleRedirect() -> bool
     return true;
 }
 
+bool NetRequest::tryMirrorFallback()
+{
+    if (!m_mirrorApplied || m_mirrorFallbackTried || m_url == m_originalUrl)
+        return false;
+
+    m_mirrorFallbackTried = true;
+    qCWarning(logCat) << getUid().toString() << "Mirror request failed, retrying from the original URL" << m_originalUrl;
+    m_url = m_originalUrl;
+    m_state = State::Running;
+    m_errorResponse.clear();
+    setStatus(tr("Mirror server failed, retrying from the original server"));
+    // Retry after returning to the event loop, so the failed reply is not destroyed inside
+    // its own finished() signal handler.
+    QTimer::singleShot(0, this, &NetRequest::executeTask);
+    return true;
+}
+
 void NetRequest::handleAutoRetry(int64_t delay)
 {
     m_retryCount++;
@@ -321,6 +341,8 @@ void NetRequest::downloadFinished()
     } else if (m_state == State::Failed) {
         qCDebug(logCat) << getUid().toString() << "Request failed in previous step:" << m_url.toString();
         m_sink->abort();
+        if (tryMirrorFallback())
+            return;
         m_failReason = m_reply->errorString();
         emit failed(m_reply->errorString());
         emit finished();
@@ -353,6 +375,8 @@ void NetRequest::downloadFinished()
     if (m_state != State::Succeeded) {
         qCDebug(logCat) << getUid().toString() << "Request failed to finalize:" << m_url.toString();
         m_sink->abort();
+        if (tryMirrorFallback())
+            return;
         m_failReason = m_sink->failReason();
         emit failed(m_sink->failReason());
         emit finished();
