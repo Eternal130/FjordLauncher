@@ -79,7 +79,7 @@ class NetRequest : public Task {
     void setUrl(QUrl url)
     {
         m_url = url;
-        m_originalUrl = {};
+        m_originalUrl.clear();
         m_mirrorApplied = false;
         m_mirrorFallbackTried = false;
     }
