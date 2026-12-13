@@ -76,7 +76,13 @@ class NetRequest : public Task {
     void enableAutoRetry(bool enable);
 
     QUrl url() const;
-    void setUrl(QUrl url) { m_url = url; }
+    void setUrl(QUrl url)
+    {
+        m_url = url;
+        m_originalUrl.clear();
+        m_mirrorApplied = false;
+        m_mirrorFallbackTried = false;
+    }
     int replyStatusCode() const;
     QNetworkReply::NetworkError error() const;
     QString errorString() const;
@@ -84,6 +90,7 @@ class NetRequest : public Task {
    private:
     auto handleRedirect() -> bool;
     void handleAutoRetry(int64_t delay);
+    bool tryMirrorFallback();
     virtual QNetworkReply* getReply(QNetworkRequest&) = 0;
 
    protected slots:
@@ -113,6 +120,10 @@ class NetRequest : public Task {
 
     /// source URL
     QUrl m_url;
+    /// URL before the BMCLAPI mirror rewrite, used for the fallback retry
+    QUrl m_originalUrl;
+    bool m_mirrorApplied = false;
+    bool m_mirrorFallbackTried = false;
     std::vector<std::unique_ptr<Net::HeaderProxy>> m_headerProxies;
 
     int m_retryCount = 0;
