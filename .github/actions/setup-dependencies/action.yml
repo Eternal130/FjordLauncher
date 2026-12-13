@@ -58,6 +58,8 @@ runs:
       uses: hendrikmuhs/ccache-action@v1.2.22
       with:
         variant: sccache
+        # Newer sccache releases reject the action's "500MB" default; use a valid size.
+        max-size: 500M
         create-symlink: ${{ runner.os != 'Windows' }}
         key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.artifact-name }}-sccache
 
